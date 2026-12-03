@@ -39,8 +39,11 @@ function UdhetimiIShoferit({ udhetim }: { udhetim: Udhetim }) {
     setMesazh("");
     try {
       const response = await fetch(`/api/kerkesat/${id}/${veprimi === "prano" ? "prano" : "refuzo"}`, { method: "POST" });
-      const result = await response.json() as { status: string };
-      setMesazh(result.status === "pranuar" ? "Kërkesa u pranua." : result.status === "refuzuar" ? "Kërkesa u refuzua." : result.status === "nuk_mund" ? "Kërkesa nuk mund të ndryshohet më." : "Nuk u ruajt përgjigjja. Provo sërish.");
+      const result = await response.json() as { status: string; message?: string };
+      setMesazh(result.message
+        ?? (result.status === "pranuar" ? "Kërkesa u pranua."
+          : result.status === "refuzuar" ? "Kërkesa u refuzua."
+          : "Nuk u ruajt përgjigjja. Provo sërish."));
     } catch {
       setMesazh("Lidhja dështoi. Po rilidhemi; statusi i fundit shihet sërish pas rilidhjes.");
     } finally {

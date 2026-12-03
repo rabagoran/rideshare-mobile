@@ -83,8 +83,16 @@ export async function pranoKerkese(id: number) {
     SELECT p.id FROM pergjigju p LEFT JOIN njofto n ON TRUE
   `;
   if (rows.length) return "pranuar";
-  const current = await sql`SELECT status FROM kerkesat WHERE id = ${id}`;
-  return current[0]?.status === "pranuar" ? "pranuar" : "nuk_mund";
+  const current = await sql`
+    SELECT k.status, u.shofer_id
+    FROM kerkesat k
+    JOIN udhetimet u ON u.id = k.udhetim_id
+    WHERE k.id = ${id}
+  `;
+  if (!current.length) return "nuk_mund";
+  if (String(current[0].shofer_id) !== profili.id) return "ndaluar";
+  if (String(current[0].status) === "pranuar") return "pranuar";
+  return "nuk_mund";
 }
 
 export async function refuzoKerkese(id: number) {
