@@ -8,6 +8,7 @@ type Status = "pa_derguar" | "ne_pritje" | "pranuar" | "refuzuar" | "pa_vende" |
 export default function KerkesaLive({ udhetimId, vendeFillestare }: { udhetimId: string; vendeFillestare: number }) {
   const [vende, setVende] = useState(vendeFillestare);
   const [status, setStatus] = useState<Status>("pa_derguar");
+  const [arsyeRefuzimi, setArsyeRefuzimi] = useState<"pa_vende" | "shoferi" | null>(null);
   const [dukeDergaur, setDukeDergaur] = useState(false);
   const [lidhja, setLidhja] = useState<"po_lidhet" | "lidhur" | "rilidhje">("po_lidhet");
 
@@ -18,7 +19,10 @@ export default function KerkesaLive({ udhetimId, vendeFillestare }: { udhetimId:
       const pamja = JSON.parse(event.data) as PamjaLive;
       setVende(pamja.vende);
       const imja = pamja.kerkesat[0];
-      if (imja) setStatus(imja.status);
+      if (imja) {
+        setStatus(imja.status);
+        setArsyeRefuzimi(imja.arsye_refuzimi);
+      }
       setLidhja("lidhur");
     };
     source.onerror = () => setLidhja("rilidhje");
@@ -35,6 +39,7 @@ export default function KerkesaLive({ udhetimId, vendeFillestare }: { udhetimId:
         body: JSON.stringify({ udhetimId }),
       });
       const result = await response.json() as { status: Status };
+      setArsyeRefuzimi(null);
       if (["hyr", "pa_vende", "udhetim", "rol"].includes(result.status)) setStatus(result.status);
       else setStatus(response.ok ? result.status : "gabim");
     } catch {
@@ -48,7 +53,9 @@ export default function KerkesaLive({ udhetimId, vendeFillestare }: { udhetimId:
     pa_derguar: "Dërgo kërkesën te shoferi.",
     ne_pritje: "Kërkesa u dërgua. Po presim përgjigjen e shoferit.",
     pranuar: "Shoferi e pranoi kërkesën. Vendi yt është rezervuar.",
-    refuzuar: "Kërkesa u refuzua.",
+    refuzuar: arsyeRefuzimi === "pa_vende"
+      ? "Kërkesa u refuzua automatikisht: nuk ka vende të lira."
+      : "Kërkesa u refuzua.",
     pa_vende: "Nuk ka vende të lira.",
     hyr: "Hyr me GitHub për të dërguar kërkesë.",
     gabim: "Kërkesën nuk mundëm ta dërgojmë. Kontrollo lidhjen dhe provo sërish.",

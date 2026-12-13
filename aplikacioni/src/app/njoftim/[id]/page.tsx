@@ -65,6 +65,7 @@ export default async function Njoftimi({
       <h2>Kërkesa e {notification.emri}</h2>
       <p>{notification.nisja} → {notification.destinacioni} · {notification.ora}</p>
       <p>Statusi i kërkesës: <strong>{statusi}</strong></p>
+      {notification.arsye_refuzimi === "pa_vende" && <p>Kërkesa u refuzua automatikisht: nuk ka vende të lira.</p>}
       <p>Njoftimi u shënua si i lexuar.</p>
     </section>
   </main>;

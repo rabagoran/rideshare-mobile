@@ -8,6 +8,7 @@ export type Kerkese = {
   udhetar_id: string;
   emri: string;
   status: "ne_pritje" | "pranuar" | "refuzuar";
+  arsye_refuzimi: "pa_vende" | "shoferi" | null;
   krijuar_ne: string;
 };
 
@@ -24,10 +25,15 @@ export async function krijoKerkese(udhetimId: string) {
 
   const sql = getSql();
   const rows = await sql`
+    WITH udhetim_i_bllokuar AS MATERIALIZED (
+      SELECT u.id
+      FROM udhetimet u
+      WHERE u.id = ${udhetimId} AND u.vende > 0 AND u.shofer_id IS DISTINCT FROM ${profili.id}
+      FOR UPDATE OF u
+    )
     INSERT INTO kerkesat (udhetim_id, udhetar_id, emri, status)
     SELECT u.id, ${profili.id}, ${profili.emri}, 'ne_pritje'
-    FROM udhetimet u
-    WHERE u.id = ${udhetimId} AND u.vende > 0 AND u.shofer_id IS DISTINCT FROM ${profili.id}
+    FROM udhetim_i_bllokuar u
     ON CONFLICT (udhetim_id, udhetar_id) WHERE status IN ('ne_pritje', 'pranuar') DO NOTHING
     RETURNING id, status
   `;
@@ -57,26 +63,43 @@ export async function pranoKerkese(id: number) {
 
   const sql = getSql();
   const rows = await sql`
-    WITH candidate AS MATERIALIZED (
+    WITH udhetim_i_bllokuar AS MATERIALIZED (
+      SELECT u.id, u.vende
+      FROM udhetimet u
+      WHERE u.id = (SELECT k.udhetim_id FROM kerkesat k WHERE k.id = ${id})
+        AND u.shofer_id = ${profili.id}
+      FOR UPDATE OF u
+    ), candidate AS MATERIALIZED (
       SELECT k.id, k.udhetim_id, k.udhetar_id
       FROM kerkesat k
-      JOIN udhetimet u ON u.id = k.udhetim_id
+      JOIN udhetim_i_bllokuar u ON u.id = k.udhetim_id
       WHERE k.id = ${id} AND k.status = 'ne_pritje'
-        AND u.shofer_id = ${profili.id} AND u.vende > 0
-      FOR UPDATE OF k, u
+        AND u.vende > 0
+      FOR UPDATE OF k
     ), zbrit_vendet AS (
       UPDATE udhetimet u SET vende = u.vende - 1
       FROM candidate c
       WHERE u.id = c.udhetim_id AND u.vende > 0
-      RETURNING u.id
+      RETURNING u.id, u.vende
     ), pergjigju AS (
-      UPDATE kerkesat k SET status = 'pranuar', perditesuar_ne = NOW()
+      UPDATE kerkesat k SET status = 'pranuar', arsye_refuzimi = NULL, perditesuar_ne = NOW()
       FROM candidate c, zbrit_vendet z
       WHERE k.id = c.id AND k.status = 'ne_pritje'
       RETURNING k.id, k.udhetar_id, k.status
+    ), refuzo_pa_vende AS (
+      UPDATE kerkesat k SET status = 'refuzuar', arsye_refuzimi = 'pa_vende', perditesuar_ne = NOW()
+      FROM candidate c, zbrit_vendet z
+      WHERE z.id = c.udhetim_id AND z.vende = 0
+        AND k.udhetim_id = c.udhetim_id AND k.id <> c.id AND k.status = 'ne_pritje'
+      RETURNING k.id, k.udhetar_id, k.status
     ), njofto AS (
       INSERT INTO njoftimet (kerkesa_id, udhetar_id, tipi)
-      SELECT id, udhetar_id, status FROM pergjigju
+      SELECT id, udhetar_id, status
+      FROM (
+        SELECT id, udhetar_id, status FROM pergjigju
+        UNION ALL
+        SELECT id, udhetar_id, status FROM refuzo_pa_vende
+      ) pergjigjet
       ON CONFLICT (kerkesa_id) DO NOTHING
       RETURNING id
     )
@@ -104,7 +127,7 @@ export async function refuzoKerkese(id: number) {
   const sql = getSql();
   const rows = await sql`
     WITH pergjigju AS (
-      UPDATE kerkesat k SET status = 'refuzuar', perditesuar_ne = NOW()
+      UPDATE kerkesat k SET status = 'refuzuar', arsye_refuzimi = 'shoferi', perditesuar_ne = NOW()
       FROM udhetimet u
       WHERE k.id = ${id} AND k.udhetim_id = u.id AND k.status = 'ne_pritje'
         AND u.shofer_id = ${profili.id}
@@ -129,6 +152,7 @@ export async function lexoKerkesatEUdhetarit() {
   const sql = getSql();
   return await sql`
     SELECT k.id, k.udhetim_id, k.status, k.krijuar_ne,
+      k.arsye_refuzimi,
       u.nisja, u.destinacioni, u.ora, u.vende,
       shofer.emri AS shofer_emri
     FROM kerkesat k
@@ -151,8 +175,8 @@ export async function lexoPamjenLive(udhetimId: string, githubId: string): Promi
   if (!rows.length) return null;
   const driver = rows[0].shofer_id === githubId && rows[0].roli === "shofer";
   const kerkesat = driver
-    ? await sql`SELECT id, udhetim_id, udhetar_id, emri, status, krijuar_ne FROM kerkesat WHERE udhetim_id = ${udhetimId} ORDER BY krijuar_ne DESC`
-    : await sql`SELECT id, udhetim_id, udhetar_id, emri, status, krijuar_ne FROM kerkesat WHERE udhetim_id = ${udhetimId} AND udhetar_id = ${githubId} ORDER BY krijuar_ne DESC`;
+    ? await sql`SELECT id, udhetim_id, udhetar_id, emri, status, arsye_refuzimi, krijuar_ne FROM kerkesat WHERE udhetim_id = ${udhetimId} ORDER BY krijuar_ne DESC`
+    : await sql`SELECT id, udhetim_id, udhetar_id, emri, status, arsye_refuzimi, krijuar_ne FROM kerkesat WHERE udhetim_id = ${udhetimId} AND udhetar_id = ${githubId} ORDER BY krijuar_ne DESC`;
   return { vende: Number(rows[0].vende), kerkesat: kerkesat as unknown as Kerkese[] };
 }
 

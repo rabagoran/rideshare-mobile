@@ -8,6 +8,7 @@ type KerkesaIme = {
   id: number;
   udhetim_id: string;
   status: "ne_pritje" | "pranuar" | "refuzuar";
+  arsye_refuzimi: "pa_vende" | "shoferi" | null;
   nisja: string;
   destinacioni: string;
   ora: string;
@@ -81,6 +82,7 @@ export default function KerkesatEUdhetaritLive() {
         {njoftimet.map((notification) => <li key={notification.id}>
           <strong>{notification.read_at === null ? "I palexuar · " : "I lexuar · "}</strong>
           {notification.tipi === "pranuar" ? "Shoferi e pranoi kërkesën" : "Shoferi e refuzoi kërkesën"}
+          {notification.arsye_refuzimi === "pa_vende" ? " automatikisht: nuk ka vende të lira" : ""}
           {` · Kërkesa K-${notification.kerkesa_id} · ${notification.nisja} – ${notification.destinacioni}`}
           {" · "}
           <Link href={`/njoftim/${notification.id}`} prefetch={false}>Hap kërkesën K-{notification.kerkesa_id}</Link>
@@ -94,6 +96,7 @@ export default function KerkesatEUdhetaritLive() {
         </Link>
         {" · "}
         {kerkesa.status === "ne_pritje" ? "Në pritje të shoferit" : kerkesa.status === "pranuar" ? "U pranua" : "U refuzua"}
+        {kerkesa.arsye_refuzimi === "pa_vende" ? " automatikisht: nuk ka vende të lira" : ""}
         {kerkesa.shofer_emri ? ` · Shoferi: ${kerkesa.shofer_emri}` : ""}
         {` · Vende të lira: ${kerkesa.vende}`}
       </li>)}

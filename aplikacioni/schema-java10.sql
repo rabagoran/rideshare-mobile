@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS kerkesat (
   perditesuar_ne TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+ALTER TABLE kerkesat
+  ADD COLUMN IF NOT EXISTS arsye_refuzimi TEXT;
+
 -- Lejon ridergimin pas refuzimit, por vetem nje kerkese ne pritje/pranuar per udhetar-udhetim.
 ALTER TABLE kerkesat
   DROP CONSTRAINT IF EXISTS kerkesat_udhetim_id_udhetar_id_key;
