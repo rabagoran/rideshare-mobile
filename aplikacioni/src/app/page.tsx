@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import Link from "next/link";
 import KartaUdhetimi from "@/components/KartaUdhetimi";
 import { lexoUdhetimet, type Udhetim } from "@/lib/udhetimet";
@@ -6,31 +7,44 @@ import RifreskoUdhetimet from "@/components/RifreskoUdhetimet";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  let udhetimet: Udhetim[];
-
-  try {
-    udhetimet = await lexoUdhetimet();
-  } catch {
-    return (
-      <main>
-        <h1>RideShare</h1>
-        <p><Link href="/panel">Hyr / Paneli im</Link></p>
-        <p role="alert">Nuk u lidhëm me databazën. Provo përsëri.</p>
-        <Link className="action" href="/">Provo përsëri</Link>
-      </main>
-    );
-  }
-
-  let preferimet = { perdoruesiKycur: false, udhetimet: [] as string[], numer: 0 };
-  try { preferimet = await lexoGjendjenEPreferimeve(); } catch { /* Lista mbetet e përdorshme nëse tabela e preferimeve mungon. */ }
-
+export default function Home() {
   return (
     <main>
-      <RifreskoUdhetimet gjendjaFillestare={JSON.stringify(udhetimet.map(({ id, vende, ora }) => [id, vende, ora]))} />
       <h1>RideShare · Udhëtimet për AAB</h1>
       <p><Link href="/panel">Hyr / Paneli im</Link></p>
       <p>Burimi: Neon · të dhëna fiktive për ushtrime</p>
+      <Suspense fallback={<p role="status">Po ngarkohen udhëtimet…</p>}>
+        <ListaUdhetimesh />
+      </Suspense>
+    </main>
+  );
+}
+
+async function ListaUdhetimesh() {
+  let udhetimet: Udhetim[];
+  let preferimet: Awaited<ReturnType<typeof lexoGjendjenEPreferimeve>>;
+
+  try {
+    [udhetimet, preferimet] = await Promise.all([
+      lexoUdhetimet(),
+      lexoGjendjenEPreferimeve().catch(() => ({
+        perdoruesiKycur: false,
+        udhetimet: [],
+        numer: 0,
+      })),
+    ]);
+  } catch {
+    return (
+      <>
+        <p role="alert">Nuk u lidhëm me databazën. Provo përsëri.</p>
+        <Link className="action" href="/">Provo përsëri</Link>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <RifreskoUdhetimet gjendjaFillestare={JSON.stringify(udhetimet.map(({ id, vende, ora }) => [id, vende, ora]))} />
       {udhetimet.length === 0 ? (
         <p>Nuk ka udhëtime për momentin.</p>
       ) : (
@@ -42,6 +56,6 @@ export default async function Home() {
           ))}
         </div>
       )}
-    </main>
+    </>
   );
 }
